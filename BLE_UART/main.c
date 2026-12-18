@@ -77,27 +77,91 @@ void UART_Fixed_Byte_Test(void)
 
 void Gyro_Control_Random(void)
 {
-    float threshold = 3.0f;
+    const float threshold = 3.0f;
+    float abs_x;
+    float abs_y;
+    int base_speed;
+    int turn_amount;
+    int left_speed;
+    int right_speed;
 
-    if(gyroY > threshold)
+    abs_x = (gyroX < 0.0f) ? -gyroX : gyroX;
+    abs_y = (gyroY < 0.0f) ? -gyroY : gyroY;
+
+    if (abs_y > threshold)
     {
-        int y = (gyroY/9)*7000;
-        Motor_Forward(y,y);
+        base_speed = (int)((abs_y / 9.0f) * 7000.0f);
+
+        if (base_speed > 7000)
+        {
+            base_speed = 7000;
+        }
+
+        turn_amount = 0;
+
+        if (abs_x > threshold)
+        {
+            turn_amount =
+                (int)((abs_x / 9.0f) * (float)base_speed);
+
+            if (turn_amount > base_speed)
+            {
+                turn_amount = base_speed;
+            }
+        }
+
+        left_speed = base_speed;
+        right_speed = base_speed;
+
+        if (gyroY > threshold)
+        {
+            if (gyroX > threshold)
+            {
+                // Forward-left
+                left_speed = base_speed - turn_amount;
+            }
+            else if (gyroX < -threshold)
+            {
+                // Forward-right
+                right_speed = base_speed - turn_amount;
+            }
+
+            Motor_Forward(left_speed, right_speed);
+        }
+        else
+        {
+            if (gyroX > threshold)
+            {
+                // Backward-left
+                right_speed = base_speed - turn_amount;
+            }
+            else if (gyroX < -threshold)
+            {
+                // Backward-right
+                left_speed = base_speed - turn_amount;
+            }
+
+            Motor_Backward(left_speed, right_speed);
+        }
     }
-    else if (gyroY < -threshold)
+    else if (abs_x > threshold)
     {
-        int y = (gyroY/9)*7000;
-        Motor_Backward(y,y);
-    }
-    else if (gyroX > threshold)
-    {
-        int x = (gyroX/9)*3000;
-        Motor_Left(x,x);
-    }
-    else if (gyroX < -threshold)
-    {
-        int x = (gyroX/9)*3000;
-        Motor_Right(x,x);
+        int rotation_speed =
+            (int)((abs_x / 9.0f) * 3000.0f);
+
+        if (rotation_speed > 3000)
+        {
+            rotation_speed = 3000;
+        }
+
+        if (gyroX > threshold)
+        {
+            Motor_Left(rotation_speed, rotation_speed);
+        }
+        else
+        {
+            Motor_Right(rotation_speed, rotation_speed);
+        }
     }
     else
     {
@@ -112,7 +176,7 @@ void Decode_Gyro_Packet(char packet[])
     memcpy((void *)&gyroX, &packet[2], 4);
     memcpy((void *)&gyroY, &packet[6], 4);
     memcpy((void *)&gyroZ, &packet[10], 4);
-
+    gyroY = -gyroY;
     printf("ACCEL X: %.3f\n",gyroX);
     printf("ACCEL Y: %.3f\n",gyroY);
     printf("ACCEL Z: %.3f\n",gyroZ);
@@ -230,6 +294,7 @@ void Decode_Controller_Packet(char packet[])
     }
 }
 
+
 int main(void)
 {
     // Disable interrupts during initialization
@@ -251,7 +316,7 @@ int main(void)
     Motor_Init();
 
     // Buffer for one 5-byte Controller packet
-    char BLE_UART_Buffer[20] = {0};
+    char BLE_UART_Buffer[BLE_UART_BUFFER_SIZE] = {0};
 
     // Enable interrupts
     EnableInterrupts();
